@@ -3,12 +3,25 @@ local multi_geometry = true
 
 -- ---------------------------------------------------------------------------
 
--- Ways with any of the following keys will be treated as polygon
+-- Objects with any of the following keys will be treated as polygon
 local polygon_keys = {
+    'abandoned:aeroway',
+    'abandoned:amenity',
+    'abandoned:building',
+    'abandoned:landuse',
+    'abandoned:power',
     'aeroway',
+    'allotments',
     'amenity',
+    'area:highway',
+    'craft',
     'building',
+    'building:part',
+    'club',
+    'golf',
+    'emergency',
     'harbour',
+    'healthcare',
     'historic',
     'landuse',
     'leisure',
@@ -20,17 +33,36 @@ local polygon_keys = {
     'power',
     'public_transport',
     'shop',
-    'sport',
     'tourism',
     'water',
-    'waterway',
     'wetland',
-    'abandoned:aeroway',
-    'abandoned:amenity',
-    'abandoned:building',
-    'abandoned:landuse',
-    'abandoned:power',
-    'area:highway'
+}
+
+-- Objects with any of the following key/value combinations will be treated as linestring
+local linestring_values = {
+    golf      = { cartpath = true, hole = true, path = true },
+    emergency = { designated = true, destination = true, no = true,
+                  official = true, yes = true },
+    historic  = { citywalls = true },
+    leisure   = { track = true, slipway = true },
+    man_made  = { breakwater = true, cutline = true, embankment = true,
+                  groyne = true, pipeline = true },
+    natural   = { cliff = true, earth_bank = true, tree_row = true,
+                  ridge = true, arete = true },
+    power     = { cable = true, line = true, minor_line = true },
+    tourism   = { yes = true },
+}
+
+-- Objects with any of the following key/value combinations will be treated as polygon
+local polygon_values = {
+    aerialway = { station = true },
+    boundary  = { aboriginal_lands = true, national_park = true,
+                  protected_area = true },
+    highway   = { services = true, rest_area = true },
+    junction  = { yes = true },
+    railway   = { station = true },
+    waterway  = { boatyard = true, dam = true, dock = true, fuel = true,
+                  riverbank = true },
 }
 
 local polygon_index = {}
@@ -38,14 +70,32 @@ for _, k in ipairs(polygon_keys) do
     polygon_index[k] = true
 end
 
+
 local function is_polygon(tags)
-    for k, _ in pairs(tags) do
-        if polygon_index[k] then
-            return true
+    local area_tag = tags.area
+    if area_tag then
+        return area_tag == 'yes'
+    end
+
+    for key, value in pairs(tags) do
+        if value ~= 'no' then
+            if polygon_index[key] then
+                local lv = linestring_values[key]
+                if not (lv and lv[value]) then
+                    return true
+                end
+            end
+
+            local pv = polygon_values[key]
+            if pv and pv[value] then
+                return true
+            end
         end
     end
+
     return false
 end
+
 
 local tables = {}
 
@@ -114,15 +164,7 @@ end
 
 function osm2pgsql.process_way(object)
 
-    local polygon
-    local area_tag = object.tags.area
-    if as_bool(area_tag) then
-        polygon = true
-    elseif area_tag == 'no' or area_tag == '0' or area_tag == 'false' then
-        polygon = false
-    else
-        polygon = is_polygon(object.tags)
-    end
+    local polygon = is_polygon(object.tags)
 
     if add_area then
         polygon = true
